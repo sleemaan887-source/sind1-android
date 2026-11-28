@@ -1,0 +1,70 @@
+name: Build Sind Android APK
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 'سند-محلي-لأندرويد.zip'
+      - '.github/workflows/build-apk.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 12.3.4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - uses: android-actions/setup-android@v3
+
+      - name: Extract project
+        run: |
+          mkdir -p app-src
+          unzip -q 'سند-محلي-لأندرويد.zip' -d app-src
+          test -f app-src/package.json
+
+      - name: Install dependencies
+        working-directory: app-src
+        run: pnpm install --no-frozen-lockfile
+
+      - name: Check source
+        working-directory: app-src
+        run: pnpm check:all
+
+      - name: Build web app
+        working-directory: app-src
+        run: pnpm build
+
+      - name: Prepare Android
+        working-directory: app-src
+        run: |
+          pnpm exec cap add android
+          pnpm exec cap sync android
+
+      - name: Build APK
+        working-directory: app-src/android
+        run: |
+          chmod +x gradlew
+          ./gradlew assembleDebug --no-daemon
+
+      - name: Save APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: sind-android-debug-apk
+          path: app-src/android/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+          retention-days: 14
